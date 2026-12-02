@@ -54,7 +54,14 @@ function findDuplicateTabIds(tabs) {
   return duplicateIds;
 }
 
+function hasStorageLocal() {
+  return typeof chrome !== "undefined" && Boolean(chrome.storage && chrome.storage.local);
+}
+
 async function getMemorySettings() {
+  if (!hasStorageLocal()) {
+    return { ...DEFAULT_MEMORY_SETTINGS };
+  }
   const data = await chrome.storage.local.get(STORAGE_SETTINGS_KEY);
   return { ...DEFAULT_MEMORY_SETTINGS, ...(data[STORAGE_SETTINGS_KEY] || {}) };
 }
@@ -62,7 +69,9 @@ async function getMemorySettings() {
 async function saveMemorySettings(partial) {
   const current = await getMemorySettings();
   const next = { ...current, ...partial };
-  await chrome.storage.local.set({ [STORAGE_SETTINGS_KEY]: next });
+  if (hasStorageLocal()) {
+    await chrome.storage.local.set({ [STORAGE_SETTINGS_KEY]: next });
+  }
   return next;
 }
 
@@ -190,6 +199,11 @@ async function sleepInactiveTabs() {
 }
 
 autoSleepToggle.addEventListener("change", async () => {
+  if (!hasStorageLocal()) {
+    autoSleepToggle.checked = false;
+    setStatus("Reload extension in edge://extensions to enable Auto-Sleep.", "error");
+    return;
+  }
   const enabled = autoSleepToggle.checked;
   timeoutSelect.disabled = !enabled;
   await saveMemorySettings({ enabled });
