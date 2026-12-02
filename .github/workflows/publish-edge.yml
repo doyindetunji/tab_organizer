@@ -1,0 +1,93 @@
+name: Publish to Microsoft Edge Add-ons
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Certification notes for this submission"
+        required: false
+        default: "Bug fixes and improvements."
+
+jobs:
+  publish-edge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package extension zip
+        run: |
+          zip -r tab-organizer.zip \
+            manifest.json \
+            popup.html \
+            popup.css \
+            popup.js \
+            categories.js \
+            memory.js \
+            background.js \
+            icons/
+
+      - name: Upload package and submit to Edge Add-ons
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          SUBMISSION_NOTES: ${{ github.event.inputs.notes || 'Automated release from GitHub Actions.' }}
+        run: |
+          set -euo pipefail
+
+          BASE_URL="https://api.addons.microsoftedge.microsoft.com/v1/products/${EDGE_PRODUCT_ID}"
+
+          echo "Uploading tab-organizer.zip..."
+          UPLOAD_HEADERS=$(mktemp)
+          HTTP_CODE=$(curl -sS -D "$UPLOAD_HEADERS" -o /tmp/upload_body.txt -w "%{http_code}" \
+            -X POST "${BASE_URL}/submissions/draft/package" \
+            -H "Authorization: ApiKey ${EDGE_API_KEY}" \
+            -H "X-ClientID: ${EDGE_CLIENT_ID}" \
+            -H "Content-Type: application/zip" \
+            --data-binary "@tab-organizer.zip")
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Upload failed with HTTP $HTTP_CODE"
+            cat /tmp/upload_body.txt
+            exit 1
+          fi
+
+          OPERATION_ID=$(grep -i '^location:' "$UPLOAD_HEADERS" | tr -d '\r' | awk '{print $2}')
+          echo "Upload operation ID: $OPERATION_ID"
+
+          for i in $(seq 1 30); do
+            STATUS_JSON=$(curl -sS "${BASE_URL}/submissions/draft/package/operations/${OPERATION_ID}" \
+              -H "Authorization: ApiKey ${EDGE_API_KEY}" \
+              -H "X-ClientID: ${EDGE_CLIENT_ID}")
+            STATUS=$(echo "$STATUS_JSON" | jq -r '.status')
+            echo "Upload status ($i/30): $STATUS"
+            if [ "$STATUS" = "Succeeded" ]; then
+              break
+            elif [ "$STATUS" = "Failed" ]; then
+              echo "$STATUS_JSON"
+              exit 1
+            fi
+            sleep 5
+          done
+
+          echo "Submitting draft for certification..."
+          PUBLISH_HEADERS=$(mktemp)
+          BODY=$(jq -n --arg notes "$SUBMISSION_NOTES" '{notes: $notes}')
+          PUB_CODE=$(curl -sS -D "$PUBLISH_HEADERS" -o /tmp/publish_body.txt -w "%{http_code}" \
+            -X POST "${BASE_URL}/submissions" \
+            -H "Authorization: ApiKey ${EDGE_API_KEY}" \
+            -H "X-ClientID: ${EDGE_CLIENT_ID}" \
+            -H "Content-Type: application/json" \
+            -d "$BODY")
+
+          if [ "$PUB_CODE" -lt 200 ] || [ "$PUB_CODE" -ge 300 ]; then
+            echo "Submission failed with HTTP $PUB_CODE"
+            cat /tmp/publish_body.txt
+            exit 1
+          fi
+
+          echo "Successfully submitted to Microsoft Edge Add-ons!"
