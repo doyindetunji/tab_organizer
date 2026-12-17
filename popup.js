@@ -27,6 +27,7 @@ function findDuplicateTabIds(tabs) {
   const byUrl = new Map();
 
   for (const tab of tabs) {
+    if (tab.id === undefined || tab.id === chrome.tabs.TAB_ID_NONE) continue;
     const url = getTabUrl(tab);
     if (!url) continue;
     if (!byUrl.has(url)) {
@@ -63,12 +64,12 @@ async function getMemorySettings() {
     return { ...DEFAULT_MEMORY_SETTINGS };
   }
   const data = await chrome.storage.local.get(STORAGE_SETTINGS_KEY);
-  return { ...DEFAULT_MEMORY_SETTINGS, ...(data[STORAGE_SETTINGS_KEY] || {}) };
+  return sanitizeMemorySettings(data[STORAGE_SETTINGS_KEY]);
 }
 
 async function saveMemorySettings(partial) {
   const current = await getMemorySettings();
-  const next = { ...current, ...partial };
+  const next = sanitizeMemorySettings({ ...current, ...partial });
   if (hasStorageLocal()) {
     await chrome.storage.local.set({ [STORAGE_SETTINGS_KEY]: next });
   }
@@ -216,11 +217,15 @@ autoSleepToggle.addEventListener("change", async () => {
 });
 
 timeoutSelect.addEventListener("change", async () => {
-  const timeoutMinutes = Number(timeoutSelect.value);
-  await saveMemorySettings({ timeoutMinutes });
+  if (!hasStorageLocal()) {
+    setStatus("Reload extension in edge://extensions to update Auto-Sleep.", "error");
+    return;
+  }
+  const settings = await saveMemorySettings({ timeoutMinutes: Number(timeoutSelect.value) });
+  timeoutSelect.value = String(settings.timeoutMinutes);
   if (autoSleepToggle.checked) {
     chrome.runtime.sendMessage({ type: "RUN_AUTO_SLEEP_NOW" }).catch(() => {});
-    setStatus(`Auto-sleep updated to ${timeoutMinutes} min idle.`, "success");
+    setStatus(`Auto-sleep updated to ${settings.timeoutMinutes} min idle.`, "success");
   }
 });
 

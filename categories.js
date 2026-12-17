@@ -194,7 +194,6 @@ const CATEGORIES = [
       "stack overflow",
       "api reference",
       "developer docs",
-      "localhost",
       "swagger",
       "graphql",
       "debugger"
@@ -696,13 +695,18 @@ function matchesUrlPattern(rawUrl, hostname, hostAndPath, pattern) {
     return rawUrl.startsWith(pattern);
   }
   if (pattern.includes("/")) {
-    return hostAndPath === pattern || hostAndPath.startsWith(`${pattern}/`) || hostAndPath.startsWith(`${pattern}?`) || hostAndPath.startsWith(pattern);
+    return (
+      hostAndPath === pattern ||
+      hostAndPath.startsWith(`${pattern}/`) ||
+      hostAndPath.startsWith(`${pattern}?`) ||
+      hostAndPath.startsWith(`${pattern}#`)
+    );
   }
   if (pattern.endsWith(".")) {
     return hostname.startsWith(pattern) || hostname.includes(`.${pattern}`);
   }
   if (!pattern.includes(".")) {
-    return hostname === pattern || hostname.includes(pattern);
+    return hostname === pattern || hostname.startsWith(`${pattern}.`);
   }
   return hostname === pattern || hostname.endsWith(`.${pattern}`);
 }

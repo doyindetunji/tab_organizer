@@ -5,6 +5,23 @@ const DEFAULT_MEMORY_SETTINGS = {
   skipAudible: true
 };
 
+const VALID_TIMEOUT_MINUTES = [5, 15, 30, 60];
+
+function sanitizeMemorySettings(raw) {
+  const input = raw && typeof raw === "object" ? raw : {};
+  const parsedTimeout = Number(input.timeoutMinutes);
+  const timeoutMinutes = VALID_TIMEOUT_MINUTES.includes(parsedTimeout)
+    ? parsedTimeout
+    : DEFAULT_MEMORY_SETTINGS.timeoutMinutes;
+
+  return {
+    enabled: Boolean(input.enabled),
+    timeoutMinutes,
+    skipPinned: input.skipPinned === undefined ? DEFAULT_MEMORY_SETTINGS.skipPinned : Boolean(input.skipPinned),
+    skipAudible: input.skipAudible === undefined ? DEFAULT_MEMORY_SETTINGS.skipAudible : Boolean(input.skipAudible)
+  };
+}
+
 function isInternalUrl(url) {
   if (!url) return true;
   const lower = url.toLowerCase();

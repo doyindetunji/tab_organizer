@@ -11,12 +11,15 @@ on:
         required: false
         default: "Bug fixes and improvements."
 
+permissions:
+  contents: read
+
 jobs:
   publish-edge:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Package extension zip
         run: |
@@ -57,8 +60,13 @@ jobs:
           fi
 
           OPERATION_ID=$(grep -i '^location:' "$UPLOAD_HEADERS" | tr -d '\r' | awk '{print $2}')
+          if [[ ! "$OPERATION_ID" =~ ^[A-Za-z0-9-]+$ ]]; then
+            echo "Invalid or missing Operation ID in Location header: '$OPERATION_ID'"
+            exit 1
+          fi
           echo "Upload operation ID: $OPERATION_ID"
 
+          SUCCEEDED=false
           for i in $(seq 1 30); do
             STATUS_JSON=$(curl -sS "${BASE_URL}/submissions/draft/package/operations/${OPERATION_ID}" \
               -H "Authorization: ApiKey ${EDGE_API_KEY}" \
@@ -66,6 +74,7 @@ jobs:
             STATUS=$(echo "$STATUS_JSON" | jq -r '.status')
             echo "Upload status ($i/30): $STATUS"
             if [ "$STATUS" = "Succeeded" ]; then
+              SUCCEEDED=true
               break
             elif [ "$STATUS" = "Failed" ]; then
               echo "$STATUS_JSON"
@@ -73,6 +82,11 @@ jobs:
             fi
             sleep 5
           done
+
+          if [ "$SUCCEEDED" != "true" ]; then
+            echo "Timed out waiting for Edge package validation to succeed."
+            exit 1
+          fi
 
           echo "Submitting draft for certification..."
           PUBLISH_HEADERS=$(mktemp)

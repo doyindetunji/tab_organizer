@@ -1,8 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Tab Organizer",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Organize tabs into color-coded topic groups, close duplicate tabs, and sleep inactive tabs to save memory.",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none';"
+  },
   "permissions": [
     "tabs",
     "tabGroups",
